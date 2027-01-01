@@ -58,11 +58,11 @@ function drawCalendar() {
     ${Array.from({ length: count }, (_, i) => {
       const d = `${month}-${String(i + 1).padStart(2, '0')}`;
       const n = Object.keys(days[d] ?? {}).length;
-      const state = n === L.PLAYERS.length ? 'full' : n ? 'part' : '';
+      const state = d > now || d < L.SEASON_START ? '' : n === L.PLAYERS.length ? 'full' : 'part';
       return `<button id="d-${d}" class="${state}" data-date="${d}" ${i ? '' : `style="grid-column:${lead + 1}"`} ${d > now || d < L.SEASON_START ? 'disabled' : ''}
         aria-pressed="${d === date}" aria-label="${longDay(d)}, ${n} of ${L.PLAYERS.length} scores in">${i + 1}</button>`;
     }).join('')}</div>
-    <p class="legend"><span><i class="tile win"></i>All in</span><span><i class="tile tie"></i>Some missing</span><span><i class="tile blank"></i>None</span></p>`);
+    <p class="legend"><span><i class="tile win"></i>Completed</span><span><i class="tile tie"></i>Incomplete</span><span><i class="tile blank"></i>Future Date</span></p>`);
 }
 
 // Both panels show saved scores for the month picked in the calendar.

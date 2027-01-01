@@ -6,16 +6,17 @@ import { scoreTile, dayName, plural } from './ui.js';
 export function breakdownHtml(days, id, prefix) {
   const b = L.breakdown(days, id, prefix);
   if (!b.played && !b.dnp) return '<p class="empty">No scores to break down yet.</p>';
-  const max = Math.max(1, ...b.counts);
+  const rows = [1, 2, 3, 4, 5, 6, 'Fail', 'DNP'].map((label, i) => ({ label, n: [...b.counts, b.dnp][i] }));
+  const max = Math.max(...rows.map((r) => r.n));
+  const total = b.played + b.dnp;
   return `<dl class="stats">
       <div><dd>${b.played}</dd><dt>played</dt></div>
       <div><dd>${b.played ? Math.round((b.solved / b.played) * 100) + '%' : '–'}</dd><dt>solved</dt></div>
       <div><dd>${b.average ? b.average.toFixed(2) : '–'}</dd><dt>avg guesses</dt></div>
-      <div><dd>${b.dnp}</dd><dt>DNP</dt></div>
     </dl>
-    <ul class="bars" aria-label="Days by number of guesses">${b.counts.map((n, i) => {
-      const pct = b.played ? Math.round((n / b.played) * 100) : 0;
-      return `<li title="${plural(n, 'day')}, ${pct}%"><span>${i === 6 ? 'Fail' : i + 1}</span><span class="track"><span class="bar ${n ? '' : 'zero'} ${i === 6 ? 'fail' : ''}" style="width:${(n / max) * 100}%"></span><span class="n">${n}</span></span></li>`;
+    <ul class="bars" aria-label="Days by result">${rows.map(({ label, n }) => {
+      const pct = Math.round((n / total) * 100);
+      return `<li title="${plural(n, 'day')}, ${pct}%"><span>${label}</span><span class="track"><span class="bar ${n ? '' : 'zero'} ${{ Fail: 'fail', DNP: 'dnp' }[label] ?? ''}" style="width:${(n / max) * 100}%"></span><span class="n">${n}</span></span></li>`;
     }).join('')}</ul>`;
 }
 

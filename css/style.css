@@ -100,10 +100,11 @@ summary::after { content: ''; width: 9px; height: 9px; margin-right: 4px; border
 .stats dd { font-size: 28px; font-weight: 800; line-height: 1.15; letter-spacing: -.02em; }
 .stats dt { font-size: 14px; color: var(--soft); }
 .bars { display: grid; gap: 6px; }
-.bars li { display: grid; grid-template-columns: 38px 1fr; align-items: center; font-weight: 600; }
+.bars li { display: grid; grid-template-columns: 46px 1fr; align-items: center; font-weight: 600; }
 .track { display: flex; align-items: center; gap: 8px; padding-right: 34px; border-left: 1px solid var(--line-strong); }
 .bar { height: 24px; min-width: 3px; background: var(--win); border-radius: 0 3px 3px 0; transition: width .35s cubic-bezier(.2,.8,.2,1); }
 .bar.fail { background: #818384; }
+.bar.dnp { background: var(--line-strong); }
 .bar.zero { min-width: 0; }
 .bars li:hover .bar { filter: brightness(1.2); }
 .n { width: 0; font-variant-numeric: tabular-nums; }
