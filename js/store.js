@@ -1,0 +1,101 @@
+// Loads scores, saves them, and keeps every open page in step.
+import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { PLAYERS, FAIL, toYmd, addDays } from './league.js';
+
+export const isDemo = !SUPABASE_URL || !SUPABASE_KEY;
+
+// onData(days) runs on load and after every change anywhere.
+// onStatus('live' | 'connecting' | 'demo') reports the connection.
+export const connect = (handlers) => (isDemo ? demo(handlers) : supabase(handlers));
+
+async function supabase({ onData, onStatus }) {
+  onStatus('connecting');
+  if (!window.supabase) {
+    await new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = new URL('../vendor/supabase.js', import.meta.url);
+      s.onload = resolve;
+      s.onerror = () => reject(new Error('Could not load the site. Refresh to try again.'));
+      document.head.append(s);
+    });
+  }
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
+
+  let latest = 0;
+  let retry;
+  async function load() {
+    const turn = ++latest;
+    clearTimeout(retry);
+    const days = {};
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await db.from('days').select('date,scores').order('date').range(from, from + 999);
+      if (turn !== latest) return; // a newer load has started
+      if (error) {
+        onStatus('connecting');
+        retry = setTimeout(load, 3000);
+        return;
+      }
+      for (const d of data) days[d.date] = d.scores;
+      if (data.length < 1000) break;
+    }
+    onData(days);
+  }
+
+  load();
+  db.channel('days')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'days' }, load)
+    .subscribe((state) => {
+      const live = state === 'SUBSCRIBED';
+      onStatus(live ? 'live' : 'connecting');
+      if (live) load(); // catches anything missed while disconnected
+    });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+
+  const call = async (fn, args) => {
+    const { data, error } = await db.rpc(fn, args);
+    if (error) throw new Error(error.code ? error.message : 'Could not reach the league. Check your connection and try again.');
+    return data;
+  };
+  return {
+    checkAdmin: (key) => call('check_admin', { p_key: key }),
+    async save(key, date, scores) {
+      await call('save_day', { p_key: key, p_date: date, p_scores: scores });
+      await load();
+    },
+  };
+}
+
+// Demo mode: made-up scores kept in this browser, synced between its tabs.
+function demo({ onData, onStatus }) {
+  const KEY = 'wordle-league-demo';
+  const read = () => JSON.parse(localStorage.getItem(KEY)) ?? {};
+  if (!localStorage.getItem(KEY)) localStorage.setItem(KEY, JSON.stringify(sampleDays()));
+  window.addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) onData(read()); });
+  onStatus('demo');
+  onData(read());
+  return {
+    checkAdmin: async () => true,
+    async save(_key, date, scores) {
+      const days = read();
+      if (Object.keys(scores).length) days[date] = scores; else delete days[date];
+      localStorage.setItem(KEY, JSON.stringify(days));
+      onData(days);
+    },
+  };
+}
+
+function sampleDays() {
+  let seed = 11;
+  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const odds = [0.01, 0.08, 0.3, 0.64, 0.85, 0.95, 1]; // chance of finishing within 1..6, then fail
+  const today = toYmd(new Date());
+  const days = {};
+  for (let d = `${today.slice(0, 4)}-01-01`; d < today; d = addDays(d, 1)) {
+    days[d] = {};
+    for (const p of PLAYERS) {
+      const r = random();
+      if (random() > 0.03) days[d][p.id] = Math.min(FAIL, odds.findIndex((o) => r <= o) + 1);
+    }
+  }
+  return days;
+}

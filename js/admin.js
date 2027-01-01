@@ -1,0 +1,126 @@
+import * as L from './league.js';
+import { connect, isDemo } from './store.js';
+import { $, render, avatar, tileClass, showStatus, monthName, longDay } from './ui.js';
+
+const today = () => L.toYmd(new Date());
+const key = new URLSearchParams(location.hash.slice(1)).get('key') ?? '';
+let store;
+let days = null;
+let date = today();
+let month = date.slice(0, 7);
+let draft = {};
+let message = null; // { text, bad }
+let busy = false;
+
+const saved = () => days[date] ?? {};
+const same = (a, b) => L.PLAYERS.every((p) => a[p.id] === b[p.id]);
+const dirty = () => !same(draft, saved());
+
+function draw() {
+  if (!days) return;
+  drawDay();
+  drawCalendar();
+}
+
+function drawDay() {
+  const exists = Object.keys(saved()).length > 0;
+  const points = L.scoreDay(draft);
+  const entered = Object.keys(draft).length;
+  const label = busy ? 'Saving…' : exists ? (entered ? 'Update scores' : 'Remove this day') : 'Submit scores';
+  render($('#day'), `
+    <div class="period">
+      <button id="back" class="step" data-date="${L.addDays(date, -1)}" aria-label="Previous day" ${date <= L.FIRST_WORDLE ? 'disabled' : ''}>‹</button>
+      <div><h2>${longDay(date)}</h2><p class="sub">Wordle #${L.wordleNumber(date).toLocaleString('en-US')}</p></div>
+      <button id="next" class="step" data-date="${L.addDays(date, 1)}" aria-label="Next day" ${date >= today() ? 'disabled' : ''}>›</button>
+    </div>
+    ${L.PLAYERS.map((p) => `<fieldset class="entry"><legend>${avatar(p)}<strong>${p.name}</strong>
+      <span class="pts tile ${tileClass(draft, p.id)}">${draft[p.id] ? `+${points[p.id]}` : '–'}</span></legend>
+      <div class="keys">${[1, 2, 3, 4, 5, 6, 7].map((n) =>
+        `<button id="k-${p.id}-${n}" data-id="${p.id}" data-score="${n}" aria-pressed="${draft[p.id] === n}" aria-label="${p.name}: ${n === L.FAIL ? 'Fail' : n}">${n === L.FAIL ? 'Fail' : n}</button>`).join('')}</div></fieldset>`).join('')}
+    <button id="save" class="primary" ${busy || !dirty() ? 'disabled' : ''}>${label}</button>
+    <p class="message ${message?.bad ? 'bad' : ''}" role="status">${message?.text ?? (dirty() ? 'Not saved yet.' : 'Tap a score again to clear it. Leave a player blank if they have no score.')}</p>`);
+}
+
+function drawCalendar() {
+  const lead = L.fromYmd(month).getDay();
+  const count = new Date(+month.slice(0, 4), +month.slice(5), 0).getDate();
+  const now = today();
+  render($('#calendar'), `
+    <div class="period">
+      <button id="m-back" class="step" data-month="${L.addMonths(month, -1)}" aria-label="Previous month" ${month <= L.FIRST_WORDLE.slice(0, 7) ? 'disabled' : ''}>‹</button>
+      <h2>${monthName(month)}</h2>
+      <button id="m-next" class="step" data-month="${L.addMonths(month, 1)}" aria-label="Next month" ${month >= now.slice(0, 7) ? 'disabled' : ''}>›</button>
+    </div>
+    <div class="cal">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d) => `<span class="dow" aria-hidden="true">${d}</span>`).join('')}
+    ${Array.from({ length: count }, (_, i) => {
+      const d = `${month}-${String(i + 1).padStart(2, '0')}`;
+      const n = Object.keys(days[d] ?? {}).length;
+      const state = n === L.PLAYERS.length ? 'full' : n ? 'part' : '';
+      return `<button id="d-${d}" class="${state}" data-date="${d}" ${i ? '' : `style="grid-column:${lead + 1}"`} ${d > now || d < L.FIRST_WORDLE ? 'disabled' : ''}
+        aria-pressed="${d === date}" aria-label="${longDay(d)}, ${n} of ${L.PLAYERS.length} scores in">${i + 1}</button>`;
+    }).join('')}</div>
+    <p class="legend"><span><i class="tile win"></i>All in</span><span><i class="tile tie"></i>Some missing</span><span><i class="tile blank"></i>None</span></p>`);
+}
+
+function open(d) {
+  if (dirty() && !confirm('Leave this day without saving your changes?')) return;
+  date = d;
+  month = d.slice(0, 7);
+  draft = { ...saved() };
+  message = null;
+}
+
+async function save() {
+  const sent = { ...draft };
+  const day = date;
+  busy = true;
+  message = null;
+  draw();
+  try {
+    await store.save(key, day, sent);
+    message = { text: Object.keys(sent).length ? 'Saved. The leaderboard is up to date.' : 'Removed. The leaderboard is up to date.' };
+  } catch (err) {
+    message = { text: `Not saved. ${err.message}`, bad: true };
+  }
+  busy = false;
+  draw();
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || busy || !days) return;
+  if (b.id === 'save') return save();
+  if (b.dataset.date) open(b.dataset.date);
+  if (b.dataset.month) month = b.dataset.month;
+  if (b.dataset.score) {
+    const n = +b.dataset.score;
+    if (draft[b.dataset.id] === n) delete draft[b.dataset.id]; else draft[b.dataset.id] = n;
+    message = null;
+  }
+  draw();
+});
+window.addEventListener('beforeunload', (e) => { if (days && dirty()) e.preventDefault(); });
+window.addEventListener('hashchange', () => location.reload());
+
+function onData(next) {
+  // Take changes from elsewhere unless there are unsaved edits on this day.
+  const keep = days && dirty();
+  days = next;
+  if (!keep) draft = { ...saved() };
+  if ($('#app').hidden === false) draw();
+}
+
+async function start() {
+  $('#demo').hidden = !isDemo;
+  const gate = (text) => { $('#status').hidden = true; $('#gate').hidden = false; $('#gate-text').textContent = text; };
+  if (!isDemo && !key) return gate('Open this page with the full admin link you were given.');
+  try {
+    store = await connect({ onData, onStatus: showStatus });
+    if (!(await store.checkAdmin(key))) return gate('This admin link no longer works. Ask for the current one.');
+  } catch (err) {
+    return gate(err.message);
+  }
+  $('#app').hidden = false;
+  draw();
+}
+start();
