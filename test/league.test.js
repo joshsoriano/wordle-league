@@ -8,7 +8,8 @@ test('daily points', () => {
   assert.deepEqual(pts({ bill: 3, josh: 4, pat: 7 }), { bill: 3 });
   assert.deepEqual(pts({ bill: 3, josh: 3, pat: 4, izzy: 4 }), { bill: 1, josh: 1 }, 'only ties for first score');
   assert.deepEqual(pts({ bill: 7, josh: 7 }), {}, 'all fail');
-  assert.deepEqual(pts({ bill: 7, josh: 6 }), { josh: 3 });
+  assert.deepEqual(pts({ bill: 7, josh: 6, pat: 8 }), { josh: 3 });
+  assert.deepEqual(pts({ bill: 8, josh: 7 }), {}, 'fail does not beat a DNP');
   assert.deepEqual(pts({}), {});
 });
 
@@ -38,12 +39,14 @@ test('level months credit everyone at the top; empty months credit nobody', () =
 });
 
 test('breakdown', () => {
-  const b = L.breakdown({ '2026-01-01': { bill: 2 }, '2026-01-02': { bill: 7 }, '2026-01-03': { bill: 4 }, '2026-01-04': { pat: 1 } }, 'bill', '2026');
-  assert.deepEqual(b, { counts: [0, 1, 0, 1, 0, 0, 1], played: 3, solved: 2, average: 3 });
+  const b = L.breakdown({ '2026-01-01': { bill: 2 }, '2026-01-02': { bill: 7 }, '2026-01-03': { bill: 4 }, '2026-01-04': { pat: 1 }, '2026-01-05': { bill: 8 } }, 'bill', '2026');
+  assert.deepEqual(b, { counts: [0, 1, 0, 1, 0, 0, 1], played: 3, solved: 2, dnp: 1, average: 3 });
 });
 
 test('dates', () => {
   assert.equal(L.wordleNumber('2024-01-01'), 926);
   assert.equal(L.addDays('2026-12-31', 1), '2027-01-01');
   assert.equal(L.addMonths('2026-01', -1), '2025-12');
+  assert.equal(L.currentDay(new Date(2026, 11, 31)), '2027-01-01', 'waits at the season start');
+  assert.equal(L.currentDay(new Date(2027, 1, 3)), '2027-02-03');
 });

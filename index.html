@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wordle League</title>
-<meta name="theme-color" content="#2b3157">
+<title>Wordlers 2027</title>
+<meta name="theme-color" content="#121213">
 <meta name="description" content="Daily Wordle scores, monthly standings and the race for the year.">
 <link rel="icon" href="icon.svg">
-<link rel="preload" href="fonts/lilita-one.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/libre-franklin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
-<header class="top"><h1>Wordle League</h1><span id="status" class="status connecting" role="status">Connecting…</span></header>
-<p id="demo" class="banner" hidden>Demo mode: these scores are made up. <a href="admin.html">Try the admin page</a></p>
-<main class="layout">
+<body class="narrow">
+<header class="top"><h1>Wordlers 2027</h1><span id="status" class="status connecting" role="status">Connecting…</span></header>
+<p id="demo" class="banner" hidden><span id="demo-text"></span> <a id="sample" href="?sample">Show sample scores</a> <a href="admin.html" data-page>Admin page</a></p>
+<main>
   <section class="panel" aria-label="Leaderboard">
     <div class="tabs" role="group" aria-label="Leaderboard period">
       <button id="tab-month" data-view="month" aria-pressed="true">Month</button>
@@ -25,8 +25,7 @@
       <p id="note" class="note">Loading scores…</p>
     </div>
   </section>
-  <section id="breakdown" class="panel pad" aria-label="Guess breakdown"></section>
-  <section id="detail" class="panel pad wide" aria-label="Details"></section>
+  <details id="daily-panel" class="panel"><summary>Daily Scores</summary><div id="daily" class="fold"></div></details>
 </main>
 <script type="module" src="js/leaderboard.js"></script>
 </body>

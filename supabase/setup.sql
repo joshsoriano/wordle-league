@@ -4,7 +4,7 @@
 
 create table if not exists public.days (
   date date primary key,
-  scores jsonb not null,            -- {"josh": 3, "pat": 7}   (7 = fail)
+  scores jsonb not null,            -- {"josh": 3, "pat": 7}   (7 = fail, 8 = did not play)
   updated_at timestamptz not null default now()
 );
 
@@ -56,7 +56,7 @@ begin
   end if;
   if exists (
     select 1 from jsonb_each_text(p_scores)
-    where key !~ '^[a-z]{1,20}$' or value is null or value !~ '^[1-7]$'
+    where key !~ '^[a-z]{1,20}$' or value is null or value !~ '^[1-8]$'
   ) then
     raise exception 'Scores are not valid';
   end if;

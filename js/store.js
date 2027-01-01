@@ -1,8 +1,13 @@
 // Loads scores, saves them, and keeps every open page in step.
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { PLAYERS, FAIL, toYmd, addDays } from './league.js';
+import { PLAYERS, FAIL, DNP, SEASON_START, addDays, currentDay } from './league.js';
 
 export const isDemo = !SUPABASE_URL || !SUPABASE_KEY;
+
+// Demo mode only: adding ?sample to the address shows dummy scores, as if it were mid-February.
+export const isSample = isDemo && new URLSearchParams(location.search).has('sample');
+const SAMPLE_DAY = '2027-02-18';
+export const today = () => (isSample ? SAMPLE_DAY : currentDay());
 
 // onData(days) runs on load and after every change anywhere.
 // onStatus('live' | 'connecting' | 'demo') reports the connection.
@@ -65,11 +70,11 @@ async function supabase({ onData, onStatus }) {
   };
 }
 
-// Demo mode: made-up scores kept in this browser, synced between its tabs.
+// Demo mode: scores kept in this browser, synced between its tabs.
 function demo({ onData, onStatus }) {
-  const KEY = 'wordle-league-demo';
+  const KEY = isSample ? 'wordlers-2027-sample-2' : 'wordlers-2027-demo';
   const read = () => JSON.parse(localStorage.getItem(KEY)) ?? {};
-  if (!localStorage.getItem(KEY)) localStorage.setItem(KEY, JSON.stringify(sampleDays()));
+  if (isSample && !localStorage.getItem(KEY)) localStorage.setItem(KEY, JSON.stringify(sampleDays()));
   window.addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) onData(read()); });
   onStatus('demo');
   onData(read());
@@ -88,13 +93,12 @@ function sampleDays() {
   let seed = 11;
   const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const odds = [0.01, 0.08, 0.3, 0.64, 0.85, 0.95, 1]; // chance of finishing within 1..6, then fail
-  const today = toYmd(new Date());
   const days = {};
-  for (let d = `${today.slice(0, 4)}-01-01`; d < today; d = addDays(d, 1)) {
+  for (let d = SEASON_START; d < SAMPLE_DAY; d = addDays(d, 1)) {
     days[d] = {};
     for (const p of PLAYERS) {
       const r = random();
-      if (random() > 0.03) days[d][p.id] = Math.min(FAIL, odds.findIndex((o) => r <= o) + 1);
+      days[d][p.id] = random() > 0.03 ? Math.min(FAIL, odds.findIndex((o) => r <= o) + 1) : DNP;
     }
   }
   return days;

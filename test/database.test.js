@@ -17,13 +17,13 @@ const read = () => asVisitor('select date::text, scores from days order by date'
 
 test('database rules', async () => {
   const key = await setup();
-  await save(key, '2026-01-01', { josh: 3, pat: 7 });
+  await save(key, '2026-01-01', { josh: 3, pat: 7, bill: 8 });
   await save(key, '2026-01-01', { josh: 4 });
   assert.deepEqual(await read(), [{ date: '2026-01-01', scores: { josh: 4 } }], 'edit replaces the day');
 
   await assert.rejects(save('wrong', '2026-01-01', { josh: 1 }), /not valid/);
   await assert.rejects(save(null, '2026-01-01', { josh: 1 }), /not valid/);
-  for (const bad of [{ josh: 8 }, { josh: 0 }, { josh: null }, { '<b>': 1 }, [1]]) await assert.rejects(save(key, '2026-01-01', bad), /not valid/);
+  for (const bad of [{ josh: 9 }, { josh: 0 }, { josh: null }, { '<b>': 1 }, [1]]) await assert.rejects(save(key, '2026-01-01', bad), /not valid/);
   await assert.rejects(save(key, '2099-01-01', { josh: 1 }), /not allowed/);
 
   await assert.rejects(asVisitor("insert into days values ('2026-01-02', '{}')"), /permission denied/);

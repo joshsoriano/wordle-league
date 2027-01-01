@@ -1,13 +1,15 @@
 import * as L from './league.js';
-import { connect, isDemo } from './store.js';
-import { $, render, avatar, tileClass, showStatus, monthName, longDay } from './ui.js';
+import { connect, isDemo, today } from './store.js';
+import { breakdownHtml, dailyScoresHtml } from './stats.js';
+import { $, render, tileClass, showDemoBanner, showStatus, monthName, longDay } from './ui.js';
 
-const today = () => L.toYmd(new Date());
 const key = new URLSearchParams(location.hash.slice(1)).get('key') ?? '';
 let store;
 let days = null;
 let date = today();
 let month = date.slice(0, 7);
+let player = L.PLAYERS[0].id; // whose guess breakdown is showing
+let wholeYear = false;
 let draft = {};
 let message = null; // { text, bad }
 let busy = false;
@@ -20,6 +22,7 @@ function draw() {
   if (!days) return;
   drawDay();
   drawCalendar();
+  drawStats();
 }
 
 function drawDay() {
@@ -29,16 +32,16 @@ function drawDay() {
   const label = busy ? 'Saving…' : exists ? (entered ? 'Update scores' : 'Remove this day') : 'Submit scores';
   render($('#day'), `
     <div class="period">
-      <button id="back" class="step" data-date="${L.addDays(date, -1)}" aria-label="Previous day" ${date <= L.FIRST_WORDLE ? 'disabled' : ''}>‹</button>
+      <button id="back" class="step" data-date="${L.addDays(date, -1)}" aria-label="Previous day" ${date <= L.SEASON_START ? 'disabled' : ''}>‹</button>
       <div><h2>${longDay(date)}</h2><p class="sub">Wordle #${L.wordleNumber(date).toLocaleString('en-US')}</p></div>
       <button id="next" class="step" data-date="${L.addDays(date, 1)}" aria-label="Next day" ${date >= today() ? 'disabled' : ''}>›</button>
     </div>
-    ${L.PLAYERS.map((p) => `<fieldset class="entry"><legend>${avatar(p)}<strong>${p.name}</strong>
+    ${L.PLAYERS.map((p) => `<fieldset class="entry"><legend><strong>${p.name}</strong>
       <span class="pts tile ${tileClass(draft, p.id)}">${draft[p.id] ? `+${points[p.id]}` : '–'}</span></legend>
-      <div class="keys">${[1, 2, 3, 4, 5, 6, 7].map((n) =>
-        `<button id="k-${p.id}-${n}" data-id="${p.id}" data-score="${n}" aria-pressed="${draft[p.id] === n}" aria-label="${p.name}: ${n === L.FAIL ? 'Fail' : n}">${n === L.FAIL ? 'Fail' : n}</button>`).join('')}</div></fieldset>`).join('')}
+      <div class="keys">${[1, 2, 3, 4, 5, 6, L.FAIL, L.DNP].map((n) =>
+        `<button id="k-${p.id}-${n}" data-id="${p.id}" data-score="${n}" aria-pressed="${draft[p.id] === n}" aria-label="${p.name}: ${{ [L.FAIL]: 'Fail', [L.DNP]: 'Did not play' }[n] ?? n}">${{ [L.FAIL]: 'Fail', [L.DNP]: 'DNP' }[n] ?? n}</button>`).join('')}</div></fieldset>`).join('')}
     <button id="save" class="primary" ${busy || !dirty() ? 'disabled' : ''}>${label}</button>
-    <p class="message ${message?.bad ? 'bad' : ''}" role="status">${message?.text ?? (dirty() ? 'Not saved yet.' : 'Tap a score again to clear it. Leave a player blank if they have no score.')}</p>`);
+    <p class="message ${message?.bad ? 'bad' : ''}" role="status">${message?.text ?? (dirty() ? 'Not saved yet.' : 'Tap a choice again to clear it. DNP means they didn’t play.')}</p>`);
 }
 
 function drawCalendar() {
@@ -47,7 +50,7 @@ function drawCalendar() {
   const now = today();
   render($('#calendar'), `
     <div class="period">
-      <button id="m-back" class="step" data-month="${L.addMonths(month, -1)}" aria-label="Previous month" ${month <= L.FIRST_WORDLE.slice(0, 7) ? 'disabled' : ''}>‹</button>
+      <button id="m-back" class="step" data-month="${L.addMonths(month, -1)}" aria-label="Previous month" ${month <= L.SEASON_START.slice(0, 7) ? 'disabled' : ''}>‹</button>
       <h2>${monthName(month)}</h2>
       <button id="m-next" class="step" data-month="${L.addMonths(month, 1)}" aria-label="Next month" ${month >= now.slice(0, 7) ? 'disabled' : ''}>›</button>
     </div>
@@ -56,10 +59,24 @@ function drawCalendar() {
       const d = `${month}-${String(i + 1).padStart(2, '0')}`;
       const n = Object.keys(days[d] ?? {}).length;
       const state = n === L.PLAYERS.length ? 'full' : n ? 'part' : '';
-      return `<button id="d-${d}" class="${state}" data-date="${d}" ${i ? '' : `style="grid-column:${lead + 1}"`} ${d > now || d < L.FIRST_WORDLE ? 'disabled' : ''}
+      return `<button id="d-${d}" class="${state}" data-date="${d}" ${i ? '' : `style="grid-column:${lead + 1}"`} ${d > now || d < L.SEASON_START ? 'disabled' : ''}
         aria-pressed="${d === date}" aria-label="${longDay(d)}, ${n} of ${L.PLAYERS.length} scores in">${i + 1}</button>`;
     }).join('')}</div>
     <p class="legend"><span><i class="tile win"></i>All in</span><span><i class="tile tie"></i>Some missing</span><span><i class="tile blank"></i>None</span></p>`);
+}
+
+// Both panels show saved scores for the month picked in the calendar.
+function drawStats() {
+  const year = month.slice(0, 4);
+  render($('#breakdown'), `
+    <div class="picker two" role="group" aria-label="Period">
+      <button id="s-month" data-scope="month" aria-pressed="${!wholeYear}">${monthName(month)}</button>
+      <button id="s-year" data-scope="year" aria-pressed="${wholeYear}">All of ${year}</button>
+    </div>
+    <div class="picker" role="group" aria-label="Player">${L.PLAYERS.map((p) =>
+      `<button id="pick-${p.id}" data-player="${p.id}" aria-pressed="${p.id === player}">${p.name}</button>`).join('')}</div>
+    ${breakdownHtml(days, player, wholeYear ? year : month)}`);
+  render($('#daily'), `<p class="sub">${monthName(month)}</p>${dailyScoresHtml(days, month)}`);
 }
 
 function open(d) {
@@ -92,6 +109,8 @@ document.addEventListener('click', (e) => {
   if (b.id === 'save') return save();
   if (b.dataset.date) open(b.dataset.date);
   if (b.dataset.month) month = b.dataset.month;
+  if (b.dataset.player) player = b.dataset.player;
+  if (b.dataset.scope) wholeYear = b.dataset.scope === 'year';
   if (b.dataset.score) {
     const n = +b.dataset.score;
     if (draft[b.dataset.id] === n) delete draft[b.dataset.id]; else draft[b.dataset.id] = n;
@@ -111,7 +130,7 @@ function onData(next) {
 }
 
 async function start() {
-  $('#demo').hidden = !isDemo;
+  showDemoBanner();
   const gate = (text) => { $('#status').hidden = true; $('#gate').hidden = false; $('#gate-text').textContent = text; };
   if (!isDemo && !key) return gate('Open this page with the full admin link you were given.');
   try {
