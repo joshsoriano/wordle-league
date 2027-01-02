@@ -29,7 +29,9 @@ function drawDay() {
   const exists = Object.keys(saved()).length > 0;
   const points = L.scoreDay(draft);
   const entered = Object.keys(draft).length;
-  const label = busy ? 'Saving…' : exists ? (entered ? 'Update scores' : 'Remove this day') : 'Submit scores';
+  const changed = dirty();
+  const label = busy ? 'Saving…' : !exists ? 'Submit scores' : !changed ? 'Scores saved' : entered ? 'Update scores' : 'Remove this day';
+  const hint = changed ? 'Not saved yet.' : exists ? 'To make a change, tap a different score.' : 'Tap a choice again to clear it. DNP means they didn’t play.';
   render($('#day'), `
     <div class="period">
       <button id="back" class="step" data-date="${L.addDays(date, -1)}" aria-label="Previous day" ${date <= L.SEASON_START ? 'disabled' : ''}>‹</button>
@@ -40,8 +42,9 @@ function drawDay() {
       <span class="pts tile ${tileClass(draft, p.id)}">${draft[p.id] ? `+${points[p.id]}` : '–'}</span></legend>
       <div class="keys">${[1, 2, 3, 4, 5, 6, L.FAIL, L.DNP].map((n) =>
         `<button id="k-${p.id}-${n}" data-id="${p.id}" data-score="${n}" aria-pressed="${draft[p.id] === n}" aria-label="${p.name}: ${{ [L.FAIL]: 'Fail', [L.DNP]: 'Did not play' }[n] ?? n}">${{ [L.FAIL]: 'Fail', [L.DNP]: 'DNP' }[n] ?? n}</button>`).join('')}</div></fieldset>`).join('')}
-    <button id="save" class="primary" ${busy || !dirty() ? 'disabled' : ''}>${label}</button>
-    <p class="message ${message?.bad ? 'bad' : ''}" role="status">${message?.text ?? (dirty() ? 'Not saved yet.' : 'Tap a choice again to clear it. DNP means they didn’t play.')}</p>`);
+    <div class="savebar ${changed ? 'up' : ''}">
+    <button id="save" class="primary" ${busy || !changed ? 'disabled' : ''}>${label}</button>
+    <p class="message ${message?.bad ? 'bad' : ''}" role="status">${message?.text ?? hint}</p></div>`);
 }
 
 function drawCalendar() {
@@ -95,17 +98,19 @@ async function save() {
   draw();
   try {
     await store.save(key, day, sent);
-    message = { text: Object.keys(sent).length ? 'Saved. The leaderboard is up to date.' : 'Removed. The leaderboard is up to date.' };
+    message = { text: Object.keys(sent).length ? 'Saved. To make a change, tap a different score.' : 'Removed. The leaderboard is up to date.' };
   } catch (err) {
     message = { text: `Not saved. ${err.message}`, bad: true };
   }
   busy = false;
+  if (dirty() && !message.bad) message = null; // more edits were made while saving
   draw();
 }
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
-  if (!b || busy || !days) return;
+  if (!b || !days) return;
+  if (busy && (b.id === 'save' || b.dataset.date)) return;
   if (b.id === 'save') return save();
   if (b.dataset.date) open(b.dataset.date);
   if (b.dataset.month) month = b.dataset.month;

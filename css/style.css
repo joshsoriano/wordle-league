@@ -131,6 +131,9 @@ tbody tr { border-top: 1px solid var(--line); }
 .keys { clear: both; display: grid; grid-template-columns: repeat(6, 1fr) 1.4fr 1.4fr; gap: 6px; }
 .keys button { min-height: 48px; padding: 0; border-radius: 4px; background: var(--raised); font-size: 17px; font-weight: 700; }
 .keys [aria-pressed=true] { background: #fff; color: var(--bg); }
+.savebar { padding-top: 4px; }
+/* With unsaved changes the button stays in view while scrolling. */
+.savebar.up { position: sticky; bottom: 0; padding-bottom: 10px; background: var(--panel); border-top: 1px solid var(--line); }
 .primary { width: 100%; min-height: 52px; margin-top: 8px; border-radius: 4px; background: var(--win); font-size: 19px; font-weight: 700; }
 .primary:disabled { background: var(--raised); color: var(--soft); }
 .message { margin-top: 12px; text-align: center; color: var(--soft); font-size: 15px; text-wrap: balance; }

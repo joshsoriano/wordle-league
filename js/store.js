@@ -26,6 +26,10 @@ async function supabase({ onData, onStatus }) {
   }
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
 
+  // Give up on a stalled request rather than waiting forever.
+  const limit = () => AbortSignal.timeout(10000);
+
+  let current = {};
   let latest = 0;
   let retry;
   async function load() {
@@ -33,7 +37,7 @@ async function supabase({ onData, onStatus }) {
     clearTimeout(retry);
     const days = {};
     for (let from = 0; ; from += 1000) {
-      const { data, error } = await db.from('days').select('date,scores').order('date').range(from, from + 999);
+      const { data, error } = await db.from('days').select('date,scores').order('date').range(from, from + 999).abortSignal(limit());
       if (turn !== latest) return; // a newer load has started
       if (error) {
         onStatus('connecting');
@@ -43,6 +47,7 @@ async function supabase({ onData, onStatus }) {
       for (const d of data) days[d.date] = d.scores;
       if (data.length < 1000) break;
     }
+    current = days;
     onData(days);
   }
 
@@ -57,15 +62,20 @@ async function supabase({ onData, onStatus }) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 
   const call = async (fn, args) => {
-    const { data, error } = await db.rpc(fn, args);
-    if (error) throw new Error(error.code ? error.message : 'Could not reach the league. Check your connection and try again.');
+    const { data, error } = await db.rpc(fn, args).abortSignal(limit());
+    // P0001 is a message written in setup.sql; anything else is a connection problem.
+    if (error) throw new Error(error.code === 'P0001' ? error.message : 'Could not reach the league. Check your connection and try again.');
     return data;
   };
   return {
     checkAdmin: (key) => call('check_admin', { p_key: key }),
     async save(key, date, scores) {
       await call('save_day', { p_key: key, p_date: date, p_scores: scores });
-      await load();
+      // The save went through, so show it now and read back in the background.
+      current = { ...current, [date]: scores };
+      if (!Object.keys(scores).length) delete current[date];
+      onData(current);
+      load();
     },
   };
 }
